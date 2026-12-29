@@ -59,9 +59,9 @@ export base
 branches="$(git branch --format='%(refname:short)')"
 if [ -z "${branches}" ]; then
     master="$(git symbolic-ref --short HEAD 2>/dev/null || exit 1)"
-elif echo "$branches" | grep -qx 'master'; then
+elif echo "$branches" | grep -x 'master' > /dev/null; then
     master=master
-elif echo "$branches" | grep -qx 'main'; then
+elif echo "$branches" | grep -x 'main' > /dev/null; then
     master=main
 else
     fail_it "Neither 'master' nor 'main' branch found."
