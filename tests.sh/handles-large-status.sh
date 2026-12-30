@@ -7,7 +7,8 @@ set -ex -o pipefail
 tmp=$(pwd)
 base=$(realpath "$(dirname "$0")/..")
 rm -rf origin seed local-commit local-push gpg
-mkdir -m 700 gpg
+(umask 077 && mkdir gpg)
+chmod 700 gpg
 export GNUPGHOME="${tmp}/gpg"
 git init --bare origin --initial-branch=master
 git clone "file://${tmp}/origin" seed
