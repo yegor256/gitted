@@ -10,7 +10,7 @@ set -e -o pipefail
 # shellcheck disable=SC2154
 "${base}/pull" "$*"
 
-if git status --porcelain | grep -q .; then
+if git status --porcelain | grep . > /dev/null; then
     # shellcheck disable=SC2154
     "${base}/commit" "$*"
 else

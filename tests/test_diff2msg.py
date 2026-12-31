@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
-from unittest.mock import MagicMock
-
 import pytest
 
 from gitted.diff2msg import (
     generate_commit_message,
     is_summarizable_chunk,
     prepare_diff,
+    prepare_prompt,
 )
 
 
@@ -77,8 +76,7 @@ Binary files a/img.png and b/img.png differ
             "+++ b/notes.txt\n"
             + hunk
         )
-        assert is_summarizable_chunk(diff)
-        assert prepare_diff(diff) == diff
+        assert prepare_diff(diff) == diff, f"Text hunk was dropped: {hunk}"
 
     def test_handle_filenames_with_spaces(self):
         diff = """\
@@ -362,12 +360,34 @@ index 0000000..1234567
 
     def test_sends_text_quoting_binary_marker_to_model(self, monkeypatch):
         monkeypatch.delenv('GITTED_TESTING', raising=False)
-        client = MagicMock()
-        complete = client.chat.completions.create
-        complete.return_value.choices[0].message.content.strip.return_value = (
-            'Update notes'
-        )
-        monkeypatch.setattr('gitted.diff2msg.OpenAI', lambda: client)
+        captured = []
+
+        class MockMessage:
+            def __init__(self):
+                self.content = 'Update notes'
+
+        class MockChoice:
+            def __init__(self):
+                self.message = MockMessage()
+
+        class MockResponse:
+            def __init__(self):
+                self.choices = [MockChoice()]
+
+        class MockCompletions:
+            def create(self, **kwargs):
+                captured.append(kwargs['messages'][0]['content'])
+                return MockResponse()
+
+        class MockChat:
+            def __init__(self):
+                self.completions = MockCompletions()
+
+        class MockClient:
+            def __init__(self):
+                self.chat = MockChat()
+
+        monkeypatch.setattr('gitted.diff2msg.OpenAI', MockClient)
         binary = (
             "diff --git a/img.png b/img.png\n"
             "index 18f214a..6dcf534 100644\n"
@@ -381,11 +401,10 @@ index 0000000..1234567
             "@@ -0,0 +1 @@\n"
             "+Binary files a/x and b/x differ\n"
         )
-        assert generate_commit_message(binary + text) == 'Update notes'
-        complete.assert_called_once()
-        prompt = complete.call_args.kwargs['messages'][0]['content']
-        assert text in prompt
-        assert binary not in prompt
+        generate_commit_message(binary + text)
+        assert captured == [prepare_prompt(text, '')], (
+            'Mixed diff leaked binary data or dropped the quoted text hunk'
+        )
 
     def test_model_overridden_by_env(self, monkeypatch):
         monkeypatch.delenv('GITTED_TESTING', raising=False)

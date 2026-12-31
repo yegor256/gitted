@@ -7,7 +7,7 @@ set -e -o pipefail
 # shellcheck disable=SC1091
 . "$(dirname "$0")/../sub-scripts/all.sh"
 
-if ! git status --porcelain | grep -q .; then
+if ! git status --porcelain | grep . > /dev/null; then
     fail_it "There is nothing to commit"
 fi
 
@@ -103,7 +103,7 @@ if [ -n "${GITTED_TESTING}" ]; then
     opts+=(--no-verify)
 fi
 email=$("${GIT_BIN}" config user.email)
-if gpg --list-secret-keys --with-colons "${email}" 2>/dev/null | grep -q '^sec'; then
+if gpg --list-secret-keys --with-colons "${email}" 2>/dev/null | grep '^sec' > /dev/null; then
     opts+=(-S)
 fi
 bash_it "${GIT_BIN}" commit "${opts[@]}" --message "${msg}"
