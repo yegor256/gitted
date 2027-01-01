@@ -38,19 +38,19 @@ function plural {
 
 function retry_it {
     local message="$1"
-    local cmd="$2"
-    local max="${3:-10}"
+    shift
+    local max=10
     local attempt=1
     while (( attempt <= max )); do
         title_it "${message} (attempt no.${attempt}/${max})"
-        eval "$cmd" && return 0
+        "$@" && return 0
         if [ -n "${GITTED_TESTING}" ]; then
             exit 1
         fi
         attempt=$(( attempt + 1 ))
         sleep 1
     done
-    fail_it "Command failed after ${max} attempts: ${cmd}"
+    fail_it "Command failed after ${max} attempts: $*"
 }
 
 base=$(dirname "$0")
