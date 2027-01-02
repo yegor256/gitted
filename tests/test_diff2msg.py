@@ -1,10 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+import pytest
+
 from gitted.diff2msg import (
     generate_commit_message,
     is_summarizable_chunk,
     prepare_diff,
+    prepare_prompt,
 )
 
 
@@ -56,6 +59,24 @@ Binary files a/img.png and b/img.png differ
 """
         result = is_summarizable_chunk(diff)
         assert not result
+
+    @pytest.mark.parametrize(
+        "hunk",
+        [
+            "@@ -0,0 +1 @@\n+Binary files a/x and b/x differ\n",
+            "@@ -1 +0,0 @@\n-Binary files a/x and b/x differ\n",
+            "@@ -1 +1,2 @@\n Binary files a/x and b/x differ\n+note\n",
+        ],
+    )
+    def test_include_text_that_quotes_binary_marker(self, hunk):
+        diff = (
+            "diff --git a/notes.txt b/notes.txt\n"
+            "index e69de29..1234567 100644\n"
+            "--- a/notes.txt\n"
+            "+++ b/notes.txt\n"
+            + hunk
+        )
+        assert prepare_diff(diff) == diff, f"Text hunk was dropped: {hunk}"
 
     def test_handle_filenames_with_spaces(self):
         diff = """\
@@ -136,7 +157,6 @@ index e69de29..d95f3ad 100644
         assert not result
 
     def test_raise_error_when_header_is_invalid(self):
-        import pytest
         diff = """\
 some malformed diff header
 index e69de29..d95f3ad 100644
@@ -337,6 +357,54 @@ index 0000000..1234567
 """
         result = generate_commit_message(diff)
         assert result == 'Add new feature'
+
+    def test_sends_text_quoting_binary_marker_to_model(self, monkeypatch):
+        monkeypatch.delenv('GITTED_TESTING', raising=False)
+        captured = []
+
+        class MockMessage:
+            def __init__(self):
+                self.content = 'Update notes'
+
+        class MockChoice:
+            def __init__(self):
+                self.message = MockMessage()
+
+        class MockResponse:
+            def __init__(self):
+                self.choices = [MockChoice()]
+
+        class MockCompletions:
+            def create(self, **kwargs):
+                captured.append(kwargs['messages'][0]['content'])
+                return MockResponse()
+
+        class MockChat:
+            def __init__(self):
+                self.completions = MockCompletions()
+
+        class MockClient:
+            def __init__(self):
+                self.chat = MockChat()
+
+        monkeypatch.setattr('gitted.diff2msg.OpenAI', MockClient)
+        binary = (
+            "diff --git a/img.png b/img.png\n"
+            "index 18f214a..6dcf534 100644\n"
+            "Binary files a/img.png and b/img.png differ\n"
+        )
+        text = (
+            "diff --git a/notes.txt b/notes.txt\n"
+            "index e69de29..1234567 100644\n"
+            "--- a/notes.txt\n"
+            "+++ b/notes.txt\n"
+            "@@ -0,0 +1 @@\n"
+            "+Binary files a/x and b/x differ\n"
+        )
+        generate_commit_message(binary + text)
+        assert captured == [prepare_prompt(text, '')], (
+            'Mixed diff leaked binary data or dropped the quoted text hunk'
+        )
 
     def test_model_overridden_by_env(self, monkeypatch):
         monkeypatch.delenv('GITTED_TESTING', raising=False)

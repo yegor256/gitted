@@ -28,7 +28,11 @@ def is_summarizable_chunk(chunk: str) -> bool:
     Raises:
         ValueError: If chunk has invalid git diff header format.
     """
-    if re.search(r'Binary files (.+) and (.+) differ', chunk, re.IGNORECASE):
+    if re.search(
+        r'^Binary files .+ and .+ differ\r?$',
+        chunk,
+        re.IGNORECASE | re.MULTILINE,
+    ):
         return False
     header = chunk.split('\n', 1)[0]
     filenames = re.match(
