@@ -29,8 +29,13 @@ if ! "${GIT_BIN}" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 
     fi
 fi
 
-if [ -e .git/modules ]; then
-    subs=$(grep -c '^\[submodule' .gitmodules)
+paths=""
+if [ -e .git/modules ] && [ -f .gitmodules ]; then
+    paths=$("${GIT_BIN}" config --file .gitmodules --get-regexp '^submodule\..*\.path$') || [ "$?" -eq 1 ]
+fi
+
+if [ -n "${paths}" ]; then
+    subs=$(printf '%s\n' "${paths}" | grep -c '^')
     title_it "Updating $(plural "${subs}" 'submodule') first..."
     bash_it "${GIT_BIN}" submodule deinit -f .
     retry_it "Initializing submodules" "bash_it ${GIT_BIN} submodule update --init"
@@ -39,7 +44,7 @@ if [ -e .git/modules ]; then
         name=${name%.path}
         bash_it "${GIT_BIN}" config "submodule.${name}.ignore" all
         (cd "${path}" && bash_it "${GIT_BIN}" reset --hard)
-    done < <("${GIT_BIN}" config --file .gitmodules --get-regexp '^submodule\..*\.path$')
+    done <<< "${paths}"
     retry_it "Updating submodules" "bash_it ${GIT_BIN} submodule update --remote"
 fi
 
